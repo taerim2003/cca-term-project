@@ -23,7 +23,7 @@ J. Chem. Inf. Model. 2024, 64(12), 4640.
 
 > 처음 보는 assay에 대해, assay 설명 텍스트를 더하면 활성 예측이 나아지는가?
 
-분자 구조만 쓰는 모델 대비, assay 설명 텍스트 임베딩을 붙였을 때의 성능 차이를 측정. 텍스트 임베딩 3종을 비교해 어떤 표현이 유효한지 확인.
+분자 구조만 쓰는 모델 대비, assay 설명 텍스트 임베딩을 붙였을 때의 성능 차이를 측정. 주 비교는 단어 빈도 기반 표현(TF-IDF) vs 문맥 기반 사전학습 표현(BioBERT)이고, 분자 구조만 쓰는 `ecfp`는 기준선.
 
 ### 논문과의 관계
 
@@ -55,9 +55,10 @@ J. Chem. Inf. Model. 2024, 64(12), 4640.
 ## 3. 핵심 규칙 — 여기 틀리면 결과 전체가 무효
 
 1. **분할은 assay 단위.** 분자 단위로 나누면 zero-shot 설정이 깨짐. 테스트 assay는 학습에 단 한 번도 등장하지 않아야 함
-2. **4조건 하이퍼파라미터 동일.** 조건별로 튜닝하면 비교 자체가 성립하지 않음
+2. **3조건 하이퍼파라미터 동일.** 조건별로 튜닝하면 비교 자체가 성립하지 않음
 3. **assay 내 양 클래스 공존 확인.** 전부 active이거나 전부 inactive인 assay는 PR AUC 계산이 불가. 데이터 구성 단계에서 걸러낼 것
-4. **임베딩 차원 통일.** TF-IDF는 SVD로 384차원 축소. BioBERT(768)와 MiniLM(384)의 차원 차이는 발표에서 언급하거나 맞출 것
+4. **임베딩 차원 통일.** TF-IDF와 BioBERT(768) 모두 SVD로 64차원 축소. 차원이 다르면 성능 차이가 표현 때문인지 크기 때문인지 구분할 수 없음
+5. **TF-IDF와 SVD는 학습 assay로만 fit.** 분할 시드마다 새로 fit하고 테스트 assay에는 `transform`만 적용. 전체 assay로 fit하면 테스트 정보가 새어 zero-shot 설정이 깨짐
 
 ---
 
@@ -106,24 +107,23 @@ assay 쪽: description → 텍스트 임베딩
 분류기:   LightGBM
 ```
 
-### 비교할 4조건
+### 비교할 3조건
 
 | 조건 | 입력 | 역할 |
 |---|---|---|
-| `ecfp` | ECFP only | 베이스라인 |
-| `ecfp+tfidf` | ECFP + TF-IDF→SVD(384) | 구식 텍스트 표현 (논문의 LSA 자리) |
-| `ecfp+minilm` | ECFP + MiniLM(384) | 범용 사전학습 |
-| `ecfp+biobert` | ECFP + BioBERT(768) | 생의학 도메인 사전학습 |
+| `ecfp` | ECFP only | 기준선 |
+| `ecfp+tfidf` | ECFP + TF-IDF→SVD(64) | 단어 빈도 기반 (논문의 LSA 자리) |
+| `ecfp+biobert` | ECFP + BioBERT(768)→SVD(64) | 문맥 기반, 생의학 도메인 사전학습 |
 
 ### 임베딩 모델
 
-- TF-IDF: `sklearn.feature_extraction.text.TfidfVectorizer` + `TruncatedSVD(n_components=384)`
-- MiniLM: `sentence-transformers/all-MiniLM-L6-v2`
+- TF-IDF: `sklearn.feature_extraction.text.TfidfVectorizer`
 - BioBERT: `dmis-lab/biobert-base-cased-v1.2` (대안: PubMedBERT). mean pooling
+- 차원 축소: 두 임베딩 모두 `TruncatedSVD(n_components=64, random_state=42)`. 64는 게이트 최소치(assay 100개 → 학습 80개)에서도 가능한 크기
 
 assay 설명 수백~수천 개 수준이면 CPU에서 수 분 내 완료.
 
-### LightGBM 설정 (4조건 공통, 변경 금지)
+### LightGBM 설정 (3조건 공통, 변경 금지)
 
 ```python
 LGBMClassifier(
@@ -184,11 +184,13 @@ LGBMClassifier(
 | `data/processed/assay_text.parquet` | `assay_chembl_id`, `description` |
 | `data/processed/ecfp.npy` | `(N_mol, 1024)` uint8 |
 | `data/processed/mol_index.json` | `molecule_chembl_id` 순서 리스트 |
-| `data/processed/emb_{tfidf,minilm,biobert}.npy` | `(N_assay, D)` float32 |
+| `data/processed/emb_biobert.npy` | `(N_assay, 768)` float32. SVD 적용 전 원본 |
 | `data/processed/assay_index.json` | `assay_chembl_id` 순서 리스트 |
 | `results/metrics.csv` | `condition`, `seed`, `assay_chembl_id`, `pr_auc`, `n_mol`, `active_ratio` |
 
 `*_index.json`이 행 순서의 단일 기준. 배열 인덱싱은 전부 이걸 거쳐야 함.
+
+TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `05_train_eval.py`에서 생성.
 
 ---
 
@@ -208,11 +210,11 @@ LGBMClassifier(
 
 ### 2단계 — assay 텍스트 임베딩
 
-- [ ] `04_embed_assay.py` — TF-IDF+SVD / MiniLM / BioBERT 3종 생성
+- [ ] `04_embed_assay.py` — BioBERT 임베딩 생성 (768차원 원본 저장)
 
 ### 3단계 — 학습·평가
 
-- [ ] `05_train_eval.py` — assay 단위 80:20 분할(시드 5개) × 4조건 → `metrics.csv`
+- [ ] `05_train_eval.py` — assay 단위 80:20 분할(시드 5개) × 3조건, 시드별 TF-IDF·SVD fit → `metrics.csv`
 
 ### 4단계 — 그림
 
@@ -226,7 +228,7 @@ LGBMClassifier(
 | 2. Project task | 측정값 없는 새 assay의 활성 예측 — 분자 구조만 vs assay 설명 추가 |
 | 3. Data | ChEMBL, 타깃 N개 / 분자 M개 / 고유 assay K개, assay 단위 80:20, 라벨 기준 |
 | 4. Model | ECFP 1024 + 텍스트 임베딩 concat → LightGBM. 사전학습 모델은 추론만 |
-| 5. Results | PR AUC 표(4조건, 에러바) + 유사도–성능 산점도 + UMAP |
+| 5. Results | PR AUC 표(3조건, 에러바) + 유사도–성능 산점도 + UMAP |
 | 6. Discussion | 텍스트가 기여했나 / 어떤 임베딩이 왜 / 전이가 되는 조건 / 한계 |
 
 ---
@@ -236,7 +238,7 @@ LGBMClassifier(
 | 가이드라인 힌트 | 충족 위치 |
 |---|---|
 | multi-view·multimodal 통합 | ECFP + assay 텍스트 concat |
-| 사전학습 모델로 prior knowledge | MiniLM, BioBERT |
+| 사전학습 모델로 prior knowledge | BioBERT |
 | 임베딩에 전통 ML 분류기 | LightGBM |
 | 시각화·차원축소 | UMAP, TruncatedSVD |
 
