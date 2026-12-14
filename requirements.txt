@@ -1,0 +1,12 @@
+rdkit
+chembl_webresource_client
+pandas
+numpy
+scikit-learn
+lightgbm
+sentence-transformers
+transformers
+torch
+umap-learn
+matplotlib
+pyarrow

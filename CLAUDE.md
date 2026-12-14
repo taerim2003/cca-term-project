@@ -54,7 +54,7 @@ J. Chem. Inf. Model. 2024, 64(12), 4640.
 
 ## 3. 핵심 규칙 — 여기 틀리면 결과 전체가 무효
 
-1. **분할은 assay 단위.** 분자 단위로 나누면 zero-shot 설정이 깨짐. 테스트 assay는 학습에 단 한 번도 등장하지 않아야 함
+1. **분할은 assay 단위.** 분자 단위로 나누면 zero-shot 설정이 깨짐. 테스트 assay는 학습에 단 한 번도 등장하지 않아야 함. **설명 텍스트가 같은 assay들은 한 그룹으로 묶어 학습·테스트 중 한쪽에만 배정** ("Inhibition of CDK2"처럼 동일한 설명의 assay가 여러 개 있음)
 2. **3조건 하이퍼파라미터 동일.** 조건별로 튜닝하면 비교 자체가 성립하지 않음
 3. **assay 내 양 클래스 공존 확인.** 전부 active이거나 전부 inactive인 assay는 PR AUC 계산이 불가. 데이터 구성 단계에서 걸러낼 것
 4. **임베딩은 차원 축소 없이 원본 사용.** TF-IDF는 단어 수만큼, BioBERT는 768차원 그대로. 압축하면 BioBERT의 정보가 손실됨. 두 조건의 차원이 다르다는 점은 발표에서 언급할 것
@@ -70,13 +70,14 @@ ChEMBL. `chembl_webresource_client`(pip)로 수집. SQLite 덤프는 30GB 이상
 
 ### 수집 범위
 
-- 단백질 타깃 10~30개. 한 패밀리로 묶는 쪽이 유리 (kinase 또는 GPCR)
+- 사람 kinase 12개: EGFR, JAK2, VEGFR2, BRAF, MET, p38α, SRC, ABL1, GSK3B, Aurora A, CDK2, LCK
+- IC50, 결합 실험(`assay_type = B`), pChEMBL 값이 있는 것만. 2026-12-14 조회 기준 약 8만 7천 행
 - 필드: `molecule_chembl_id`, `canonical_smiles`, `assay_chembl_id`, `target_chembl_id`, `pchembl_value`, `standard_type`, `standard_units`
 - assay 설명: 고유 `assay_chembl_id` → `description` 매핑
 
 ### 라벨 정의
 
-pChEMBL ≥ 6 (1 µM) 이면 active, 미만이면 inactive. 발표 Data 슬라이드에 기준을 한 줄 명시할 것.
+pChEMBL ≥ 6 (1 µM) 이면 active, 미만이면 inactive. 정제·필터 후 전체 active 비율이 50%를 넘으면 기준을 6.5로 올림 (모델 학습 전에 확정하고 이후 변경 금지). 발표 Data 슬라이드에 기준을 한 줄 명시할 것.
 
 ### 데이터 게이트 — 통과 못 하면 타깃 범위를 넓히고 재수집
 
@@ -146,7 +147,7 @@ LGBMClassifier(
 
 ### 그림 2장
 
-1. **UMAP** — assay 임베딩 2D 투영. train/test 또는 assay 유형별로 색 구분
+1. **임베딩 2D 투영** — PCA, t-SNE, UMAP을 모두 그려보고 가장 잘 읽히는 하나를 발표에 사용. TF-IDF와 BioBERT에는 같은 방법을 적용하고, 그림만으로 성능을 주장하지 않을 것. train/test 또는 assay 유형별로 색 구분
 2. **유사도–성능 산점도** — x축: 테스트 assay와 가장 가까운 학습 assay의 코사인 유사도 / y축: 그 테스트 assay의 PR AUC
 
 2번이 Discussion의 핵심. 우상향이면 "비슷한 assay가 학습셋에 있을 때만 전이가 된다"는 결론. 평평하면 텍스트가 기여하지 않은 원인 분석이 됨. 어느 쪽이 나와도 발표가 성립.
@@ -217,7 +218,7 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 
 ### 4단계 — 그림
 
-- [ ] `06_figures.py` — UMAP, 유사도–성능 산점도
+- [ ] `06_figures.py` — 임베딩 2D 투영(PCA·t-SNE·UMAP), 유사도–성능 산점도
 
 ### 5단계 — 슬라이드 6장
 
@@ -227,7 +228,7 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 | 2. Project task | 측정값 없는 새 assay의 활성 예측 — 분자 구조만 vs assay 설명 추가 |
 | 3. Data | ChEMBL, 타깃 N개 / 분자 M개 / 고유 assay K개, assay 단위 80:20, 라벨 기준 |
 | 4. Model | ECFP 1024 + 텍스트 임베딩 concat → LightGBM. 사전학습 모델은 추론만 |
-| 5. Results | PR AUC 표(3조건, 에러바) + 유사도–성능 산점도 + UMAP |
+| 5. Results | PR AUC 표(3조건, 에러바) + 유사도–성능 산점도 + 임베딩 2D 투영 |
 | 6. Discussion | 텍스트가 기여했나 / 어떤 임베딩이 왜 / 전이가 되는 조건 / 한계 |
 
 ---
@@ -239,7 +240,7 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 | multi-view·multimodal 통합 | ECFP + assay 텍스트 concat |
 | 사전학습 모델로 prior knowledge | BioBERT |
 | 임베딩에 전통 ML 분류기 | LightGBM |
-| 시각화·차원축소 | UMAP |
+| 시각화·차원축소 | PCA / t-SNE / UMAP 중 선정 |
 
 네 항목 전부 충족. Discussion 슬라이드에 한 줄로 정리해 둘 것.
 
