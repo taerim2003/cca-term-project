@@ -77,7 +77,7 @@ ChEMBL. `chembl_webresource_client`(pip)로 수집. SQLite 덤프는 30GB 이상
 
 ### 라벨 정의
 
-pChEMBL ≥ 6 (1 µM) 이면 active, 미만이면 inactive. 정제·필터 후 전체 active 비율이 50%를 넘으면 기준을 6.5로 올림 (모델 학습 전에 확정하고 이후 변경 금지). 발표 Data 슬라이드에 기준을 한 줄 명시할 것.
+FS-Mol(기반 논문이 쓴 벤치마크) 방식. **assay마다 pChEMBL 중앙값을 기준으로, 초과하면 active, 이하면 inactive.** 중앙값이 5~7을 벗어난 assay는 5.0을 기준으로 사용. 이후 변경 금지. 발표 Data 슬라이드에 기준을 한 줄 명시할 것.
 
 ### 데이터 게이트 — 통과 못 하면 타깃 범위를 넓히고 재수집
 
@@ -85,10 +85,9 @@ pChEMBL ≥ 6 (1 µM) 이면 active, 미만이면 inactive. 정제·필터 후 �
 |---|---|---|
 | 고유 assay 설명 수 | ≥ 100 | 80:20 분할 시 테스트 assay 20개 이상 확보 |
 | assay당 분자 수 중앙값 | ≥ 20 | 적으면 assay별 PR AUC가 요동침 |
-| 전체 active 비율 | 10~50% | 한쪽 쏠림이면 PR AUC가 무의미 |
-| assay 내 active 비율 | 10~90%인 assay만 유지 | 단일 클래스 assay는 PR AUC 계산 불가 |
+| assay 내 active 비율 | 30~70%인 assay만 유지 (FS-Mol 기준) | 한쪽으로 쏠린 assay는 PR AUC가 무의미하고, 단일 클래스면 계산 불가 |
 
-마지막 게이트를 놓치기 쉬움. 글로벌 임계값으로 자르면 전부 active인 assay가 상당수 나오고, 그게 테스트셋에 들어가면 평가가 깨짐.
+분자가 20개 미만인 assay는 제외 (FS-Mol은 32개지만, 그러면 assay가 절반 넘게 줄어 20개로 완화).
 
 ### 정제
 
@@ -119,7 +118,7 @@ assay 쪽: description → 텍스트 임베딩
 ### 임베딩 모델
 
 - TF-IDF: `sklearn.feature_extraction.text.TfidfVectorizer`
-- BioBERT: `dmis-lab/biobert-base-cased-v1.2` (대안: PubMedBERT). mean pooling
+- BioBERT: `dmis-lab/biobert-base-cased-v1.2` (대안: PubMedBERT). mean pooling. 512토큰이 넘는 설명은 자르지 말고 조각으로 나눠 임베딩한 뒤 토큰 수로 가중 평균
 
 assay 설명 수백~수천 개 수준이면 CPU에서 수 분 내 완료.
 
@@ -141,7 +140,8 @@ LGBMClassifier(
 
 - **assay 단위 80:20 분할.** 분할 시드 5개로 반복
 - 테스트 assay **각각에 대해** PR AUC 계산 → 테스트 assay 전체 평균
-- **ΔPR AUC** = (각 조건) − (`ecfp` 베이스라인). 이게 헤드라인 숫자
+- **ΔPR AUC** = PR AUC − (그 assay의 active 비율). 논문과 같은 정의로, 무작위보다 얼마나 나은지를 나타냄
+- **텍스트 추가 효과** = (텍스트 조건의 ΔPR AUC) − (`ecfp`의 ΔPR AUC). 핵심 질문에 답하는 헤드라인 숫자
 - 표에 시드 간 표준편차를 에러바로 포함
 - PR AUC의 무작위 기준선은 해당 assay의 active 비율. 절대값 해석 시 참고
 
@@ -200,9 +200,9 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 
 나머지 단계는 코드만 돌리면 되지만 여기서 막히면 주제를 갈아야 함. 가장 먼저 끝낼 것.
 
-- [ ] `01_fetch_chembl.py` — 타깃 선정, activity 수집, assay 설명 수집
-- [ ] `02_build_dataset.py` — 정제, 라벨링, **게이트 4개 리포트 출력**
-- [ ] 게이트 통과 확인. 실패 시 타깃 범위 확대 후 재시도
+- [x] `01_fetch_chembl.py` — 타깃 선정, activity 수집, assay 설명 수집
+- [x] `02_build_dataset.py` — 정제, 라벨링, **게이트 3개 리포트 출력**
+- [x] 게이트 통과 확인. 실패 시 타깃 범위 확대 후 재시도
 
 ### 1단계 — 분자 표현
 
