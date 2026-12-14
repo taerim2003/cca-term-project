@@ -2,4 +2,6 @@
 __pycache__/
 .env
 data/raw/
-data/processed/
+data/processed/*
+!data/processed/assay_text.parquet
+data/pilot_kinase/

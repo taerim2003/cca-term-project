@@ -1,4 +1,4 @@
-"""assay 단위 80:20 분할(시드 5개) × 3조건으로 학습하고 테스트 assay별 PR AUC를 results/metrics.csv에 저장."""
+"""assay 단위 80:20 분할(시드 5개) × 3조건으로 학습하고 테스트 assay별 PR AUC를 pilot_kinase/metrics.csv에 저장."""
 import json
 from pathlib import Path
 
@@ -10,8 +10,8 @@ from sklearn.metrics import average_precision_score
 from sklearn.model_selection import GroupShuffleSplit
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data" / "processed"
-OUT = ROOT / "results" / "metrics.csv"
+DATA = ROOT / "data" / "pilot_kinase"
+OUT = ROOT / "pilot_kinase" / "metrics.csv"
 SEEDS = range(5)
 
 

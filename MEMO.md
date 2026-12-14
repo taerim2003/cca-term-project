@@ -6,15 +6,56 @@
 
 ## 현재 상태
 
+**본 실험은 FS-Mol로 진행. kinase 12개 실험은 예비 실험으로 기록만 남김** (4~7절이 예비 실험 내용).
+
 | 단계 | 상태 |
 |---|---|
-| 설계 확정 | 완료 |
-| ChEMBL 수집 (`01_fetch_chembl.py`) | 완료, 87,251행 |
-| 정제, 라벨링 (`02_build_dataset.py`) | 완료, 게이트 3개 모두 통과 |
-| 분자 ECFP (`03_featurize_mol.py`) | 완료, 분자 14,574개 × 1024칸 |
-| BioBERT 임베딩 (`04_embed_assay.py`) | 완료, assay 454개 × 768칸. 긴 설명 15개는 나눠서 처리 |
-| 학습, 평가 (`05_train_eval.py`) | 완료. **텍스트를 더해도 좋아지지 않았음** (6절) |
-| 그림, 슬라이드 | 시작 전 |
+| 예비 실험 (kinase 12개) | 완료. 텍스트를 더해도 좋아지지 않았음. 코드와 결과는 `pilot_kinase/` |
+| 본 실험: assay 설명 수집 (`src/01_fetch_assay_text.py`) | 스크립트 완성, 실행 필요 (아래 3번) |
+| 본 실험: FS-Mol 활성 데이터 | **브라우저로 받아야 함** (0절) |
+| 본 실험: 전처리, 학습, 그림, 슬라이드 | 시작 전 |
+
+---
+
+## 0. 본 실험 (FS-Mol)
+
+### 왜 바꿨나
+
+예비 실험에서 텍스트가 도움이 되지 않은 원인 후보를 점검함.
+
+| 원인 후보 | 점검 결과 |
+|---|---|
+| 학습 assay가 적어서 | 약 90개에서 360개까지 늘려도 텍스트 효과가 나아지지 않음 (수천 개는 확인 못 함) |
+| 설명이 짧아서 | 일부 맞음. 12단어 이하에서 손해가 가장 큼. 하지만 긴 설명에서도 이득은 없음 |
+| assay가 모두 kinase로 비슷해서 | **확인 못 함 → 본 실험에서 시험할 가설** |
+
+**가설:** 단백질이 다양하면 "어떤 실험인지" 알아야 할 이유가 커지므로 텍스트가 도움이 될 것.
+
+| | 예비 실험 | 본 실험 (FS-Mol) |
+|---|---|---|
+| 학습 / 테스트 assay | 약 360 / 90 | 4,938 / 157 (공식 분할) |
+| 단백질 | kinase 12종 | 매우 다양 (학습 assay 400개 표본에서 311종) |
+| 테스트 단백질 | 학습에 있음 | 학습에 없음 |
+| 설명 길이 중앙값 | 16단어 | 학습 16단어(표본), 테스트 27단어 |
+
+**원칙:** 결과를 본 뒤 설정을 바꾸지 않음. 발표에서는 예비 실험을 먼저 했다는 사실을 밝힘 (텍스트가 이길 때까지 데이터를 바꾼 것으로 보이지 않도록).
+
+### 다른 컴퓨터에서 이어서 하기
+
+레포 폴더에서 PowerShell로 실행.
+
+1. 코드 받기: `git clone https://github.com/taerim2003/cca-term-project` (이미 있으면 `git pull`)
+2. 환경 설치 (디스크 약 3GB 필요, BioBERT 포함)
+   ```
+   python -m venv .venv
+   .venv/Scripts/python -m pip install -r requirements.txt
+   $env:PYTHONUTF8 = "1"
+   ```
+3. `data/processed/assay_text.parquet`가 없으면: `.venv/Scripts/python src/01_fetch_assay_text.py` (ChEMBL 서버 상태에 따라 5분 이상)
+4. 브라우저로 https://figshare.com/ndownloader/files/31345321 을 받아 `data/raw/`에 넣기. 압축은 풀지 않음. 받기 전에 크기와 남은 디스크를 확인
+5. Claude Code에 이렇게 요청: **"MEMO.md 0절과 CLAUDE.md 8절을 읽고 본 실험을 02_build_dataset.py부터 이어서 해줘"**
+
+git에 없는 것: `data/raw/`, `data/pilot_kinase/`, `.venv`. 예비 실험 결과는 `pilot_kinase/metrics.csv`와 이 문서에 있으므로 본 실험에는 옮길 필요 없음.
 
 ---
 
@@ -74,7 +115,7 @@ assay 설명 ─→ TF-IDF/BioBERT ┘
 
 ---
 
-## 4. 데이터 (Data 슬라이드용)
+## 4. 예비 실험: 데이터
 
 ChEMBL API, 2026-12-14 수집. 사람 kinase 12개, IC50, 결합 실험(`assay_type = B`), pChEMBL 값이 있는 것만.
 
@@ -174,7 +215,7 @@ assay가 크게 줄어드는 이유는 ChEMBL의 assay 대부분이 분자 몇 �
 
 ---
 
-## 6. 결과 (Results 슬라이드용)
+## 6. 예비 실험: 결과
 
 시드 5개의 평균 ± 표준편차.
 
@@ -218,6 +259,21 @@ assay별로 짝지어 비교한 결과 (313개, 시드가 겹치면 평균):
 
 무작위가 0.051이므로, 처음 보는 분자만 있는 assay에서는 `ecfp`도 무작위보다 조금 나은 정도. `ecfp`의 점수는 상당 부분 "다른 assay에서 활성이었던 같은 분자"에서 나온 것으로 보임.
 
+### assay 수와 설명 길이에 따른 텍스트 추가 효과
+
+| 학습 assay | `ecfp` ΔPR AUC | TF-IDF 추가 효과 | BioBERT 추가 효과 |
+|---|---|---|---|
+| 25% (약 90개) | 0.105 | +0.005 | -0.004 |
+| 50% (약 180개) | 0.128 | -0.008 | -0.012 |
+| 75% (약 270개) | 0.146 | -0.006 | -0.021 |
+| 100% (약 360개) | 0.165 | -0.014 | -0.016 |
+
+| 설명 길이 | TF-IDF 추가 효과 | BioBERT 추가 효과 |
+|---|---|---|
+| 12단어 이하 | -0.022 | -0.024 |
+| 13~40단어 | -0.007 | -0.005 |
+| 40단어 초과 | -0.006 | -0.009 |
+
 ### 왜 도움이 되지 않았나 (해석)
 
 1. **텍스트만으로는 assay 안의 순위를 바꿀 수 없음.** 같은 assay의 분자는 텍스트 값이 같아, 구조와의 조합을 배워야만 도움이 됨
@@ -228,7 +284,7 @@ assay별로 짝지어 비교한 결과 (313개, 시드가 겹치면 평균):
 
 ---
 
-## 7. 해석 시 주의 (Discussion용)
+## 7. 예비 실험: 해석 시 주의
 
 - **무작위 PR AUC는 약 0.535.** 이론상 active 비율(0.484)과 같지만, 분자가 30개 안팎으로 적으면 무작위 순위도 평균 0.051 높게 나옴 (수식과 시뮬레이션으로 확인). 즉 ΔPR AUC 0.166 중 실제로 무작위보다 나은 부분은 약 0.115. 조건 간 차이에는 영향 없음
 - **텍스트만으로는 assay 안의 순위를 바꿀 수 없음.** 같은 assay의 분자는 텍스트 값이 모두 같으므로, 분자 구조와 조합될 때만 점수가 오름. 텍스트 효과가 작게 나오면 유력한 설명 중 하나
@@ -288,11 +344,11 @@ assay별로 짝지어 비교한 결과 (313개, 시드가 겹치면 평균):
 ```
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python src/01_fetch_chembl.py    # 약 40분, ChEMBL 서버가 느림
-.venv/Scripts/python src/02_build_dataset.py   # 정제, 라벨링, 게이트 확인
-.venv/Scripts/python src/03_featurize_mol.py   # 수 초
-.venv/Scripts/python src/04_embed_assay.py     # 약 1분, 처음에는 BioBERT(약 0.8GB) 다운로드
-.venv/Scripts/python src/05_train_eval.py      # 약 2분, results/metrics.csv 생성
+.venv/Scripts/python pilot_kinase/01_fetch_chembl.py    # 약 40분, ChEMBL 서버가 느림
+.venv/Scripts/python pilot_kinase/02_build_dataset.py   # 정제, 라벨링, 게이트 확인
+.venv/Scripts/python pilot_kinase/03_featurize_mol.py   # 수 초
+.venv/Scripts/python pilot_kinase/04_embed_assay.py     # 약 1분, 처음에는 BioBERT(약 0.8GB) 다운로드
+.venv/Scripts/python pilot_kinase/05_train_eval.py      # 약 2분, pilot_kinase/metrics.csv 생성
 ```
 
-`data/raw/activities.parquet`(3MB)는 git에 올라가지 않음. 팀원에게는 파일을 직접 전달하는 편이 빠름.
+위 코드는 예비 실험용이고, 본 실험은 `src/`를 사용. 예비 실험 원본인 `data/pilot_kinase/activities.parquet`(3MB)는 git에 올라가지 않음. 팀원에게는 파일을 직접 전달하는 편이 빠름.

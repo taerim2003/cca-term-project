@@ -1,12 +1,12 @@
-"""원본을 정제하고 FS-Mol 방식으로 라벨을 붙여 data/processed/에 저장. 게이트 결과를 출력."""
+"""원본을 정제하고 FS-Mol 방식으로 라벨을 붙여 data/pilot_kinase/에 저장. 게이트 결과를 출력."""
 from pathlib import Path
 
 import pandas as pd
 from rdkit import Chem, RDLogger
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "data" / "raw" / "activities.parquet"
-OUT = ROOT / "data" / "processed"
+RAW = ROOT / "data" / "pilot_kinase" / "activities.parquet"
+OUT = ROOT / "data" / "pilot_kinase"
 
 MIN_MOLS = 20  # assay당 최소 분자 수
 ACTIVE_RANGE = (0.3, 0.7)  # assay 내 active 비율

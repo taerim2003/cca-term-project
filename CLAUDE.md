@@ -27,7 +27,9 @@ J. Chem. Inf. Model. 2024, 64(12), 4640.
 
 ### 논문과의 관계
 
-논문 전체를 재현하지 않음. 논문의 ablation(`ECFP + 사전학습 LM`, ΔPR AUC 20.41%)에서 착안해, 텍스트 임베딩 종류를 바꿔가며 비교하는 것이 이 프로젝트의 범위. 데이터와 분할 방식이 다르므로 논문 수치와 직접 비교하지 않음.
+논문 전체를 재현하지 않음. 논문의 ablation(`ECFP + 사전학습 LM`, ΔPR AUC 20.41%)에서 착안해, 텍스트 임베딩 종류를 바꿔가며 비교하는 것이 이 프로젝트의 범위. 논문과 같은 FS-Mol 데이터와 분할을 쓰지만 텍스트 출처(논문은 PubChem, 우리는 ChEMBL 설명)와 모델이 다르므로 논문 수치는 참고로만 비교.
+
+**본 실험은 FS-Mol.** kinase 12개로 먼저 한 실험은 예비 실험이며 코드와 결과는 `pilot_kinase/`, 기록은 `MEMO.md`에 있음.
 
 제외한 것과 근거:
 
@@ -35,7 +37,6 @@ J. Chem. Inf. Model. 2024, 64(12), 4640.
 |---|---|
 | DeBERTa fine-tune (PubChemDeBERTa) | 14GB GPU로 15시간 필요. CPU 불가 |
 | Barlow Twins 정렬 | 논문 자체 ablation 기여 +0.43 (전체의 약 2%) |
-| FS-Mol 벤치마크 | 수령·파싱에만 며칠. ChEMBL 직접 구성이 빠름 |
 
 발표에서 "왜 Barlow Twins를 안 했나" 질문이 나오면: 2주와 CPU라는 범위 때문에 제외했고, 텍스트 임베딩 비교에 집중했다고 답할 것. 논문에서 Barlow Twins의 향상(+0.43%p)은 작지만 통계적으로 유의하므로 "효과가 없어서"라고 말하지 말 것.
 
@@ -54,45 +55,22 @@ J. Chem. Inf. Model. 2024, 64(12), 4640.
 
 ## 3. 핵심 규칙 — 여기 틀리면 결과 전체가 무효
 
-1. **분할은 assay 단위.** 분자 단위로 나누면 zero-shot 설정이 깨짐. 테스트 assay는 학습에 단 한 번도 등장하지 않아야 함. **설명 텍스트가 같은 assay들은 한 그룹으로 묶어 학습·테스트 중 한쪽에만 배정** ("Inhibition of CDK2"처럼 동일한 설명의 assay가 여러 개 있음)
+1. **분할은 assay 단위.** 분자 단위로 나누면 zero-shot 설정이 깨짐. 테스트 assay는 학습에 단 한 번도 등장하지 않아야 함. FS-Mol의 공식 train/test 분할을 그대로 사용 (테스트 단백질도 학습에 없음). 테스트와 설명이 같은 학습 assay가 있으면 학습에서 제외
 2. **3조건 하이퍼파라미터 동일.** 조건별로 튜닝하면 비교 자체가 성립하지 않음
 3. **assay 내 양 클래스 공존 확인.** 전부 active이거나 전부 inactive인 assay는 PR AUC 계산이 불가. 데이터 구성 단계에서 걸러낼 것
 4. **임베딩은 차원 축소 없이 원본 사용.** TF-IDF는 단어 수만큼, BioBERT는 768차원 그대로. 압축하면 BioBERT의 정보가 손실됨. 두 조건의 차원이 다르다는 점은 발표에서 언급할 것
-5. **TF-IDF는 학습 assay로만 fit.** 분할 시드마다 새로 fit하고 테스트 assay에는 `transform`만 적용. 전체 assay로 fit하면 테스트 정보가 새어 zero-shot 설정이 깨짐
+5. **TF-IDF는 학습 assay로만 fit.** 테스트 assay에는 `transform`만 적용. 전체 assay로 fit하면 테스트 정보가 새어 zero-shot 설정이 깨짐
 
 ---
 
 ## 4. 데이터
 
-### 출처
+FS-Mol (Stanley et al., 2021). 기반 논문이 쓴 벤치마크.
 
-ChEMBL. `chembl_webresource_client`(pip)로 수집. SQLite 덤프는 30GB 이상이라 타깃 범위를 제한하고 웹 클라이언트를 쓰는 쪽이 유리.
-
-### 수집 범위
-
-- 사람 kinase 12개: EGFR, JAK2, VEGFR2, BRAF, MET, p38α, SRC, ABL1, GSK3B, Aurora A, CDK2, LCK
-- IC50, 결합 실험(`assay_type = B`), pChEMBL 값이 있는 것만. 2026-12-14 조회 기준 약 8만 7천 행
-- 필드: `molecule_chembl_id`, `canonical_smiles`, `assay_chembl_id`, `target_chembl_id`, `pchembl_value`, `standard_type`, `standard_units`
-- assay 설명: 고유 `assay_chembl_id` → `description` 매핑
-
-### 라벨 정의
-
-FS-Mol(기반 논문이 쓴 벤치마크) 방식. **assay마다 pChEMBL 중앙값을 기준으로, 초과하면 active, 이하면 inactive.** 중앙값이 5~7을 벗어난 assay는 5.0을 기준으로 사용. 이후 변경 금지. 발표 Data 슬라이드에 기준을 한 줄 명시할 것.
-
-### 데이터 게이트 — 통과 못 하면 타깃 범위를 넓히고 재수집
-
-| 게이트 | 기준 | 이유 |
-|---|---|---|
-| 고유 assay 설명 수 | ≥ 100 | 80:20 분할 시 테스트 assay 20개 이상 확보 |
-| assay당 분자 수 중앙값 | ≥ 20 | 적으면 assay별 PR AUC가 요동침 |
-| assay 내 active 비율 | 30~70%인 assay만 유지 (FS-Mol 기준) | 한쪽으로 쏠린 assay는 PR AUC가 무의미하고, 단일 클래스면 계산 불가 |
-
-분자가 20개 미만인 assay는 제외 (FS-Mol은 32개지만, 그러면 assay가 절반 넘게 줄어 20개로 완화).
-
-### 정제
-
-- RDKit으로 SMILES 파싱 실패분 제거
-- 동일 (분자, assay) 쌍 중복은 pChEMBL 중앙값으로 병합
+- 활성 데이터: https://figshare.com/ndownloader/files/31345321 을 브라우저로 받아 `data/raw/`에 저장 (자동 다운로드는 막혀 있음)
+- assay 설명: ChEMBL API (`src/01_fetch_assay_text.py`)
+- 공식 분할: 학습 4,938 / 검증 40 / 테스트 157 assay. 검증은 사용하지 않음 (튜닝을 하지 않으므로)
+- 라벨: FS-Mol이 제공하는 값을 그대로 사용. assay별 중앙값을 기준으로 초과하면 active (효소는 5~7, 그 외는 4~6을 벗어나면 5.0). 모든 assay의 active 비율은 30~70%
 
 ---
 
@@ -138,12 +116,13 @@ LGBMClassifier(
 
 ## 6. 평가
 
-- **assay 단위 80:20 분할.** 분할 시드 5개로 반복
+- FS-Mol 공식 분할로 학습 1회, 테스트 157개 assay 평가
 - 테스트 assay **각각에 대해** PR AUC 계산 → 테스트 assay 전체 평균
 - **ΔPR AUC** = PR AUC − (그 assay의 active 비율). 논문과 같은 정의로, 무작위보다 얼마나 나은지를 나타냄
 - **텍스트 추가 효과** = (텍스트 조건의 ΔPR AUC) − (`ecfp`의 ΔPR AUC). 핵심 질문에 답하는 헤드라인 숫자
-- 표에 시드 간 표준편차를 에러바로 포함
-- PR AUC의 무작위 기준선은 이론상 해당 assay의 active 비율이지만, assay가 작아 실제 무작위 점수는 약 0.051 더 높음. ΔPR AUC 절대값 해석 시 참고 (조건 간 차이에는 영향 없음)
+- 에러바는 테스트 assay를 bootstrap한 95% 신뢰구간. 조건 비교는 assay별로 짝지은 Wilcoxon 검정
+- 분할이 고정이라 분할 시드는 쓰지 않음. 결과를 본 뒤 설정이나 데이터를 바꾸지 않음
+- 작은 assay에서는 무작위 순위의 PR AUC가 active 비율보다 높게 나옴. ΔPR AUC 절대값 해석 시 참고 (조건 간 차이에는 영향 없음)
 
 ### 그림 2장
 
@@ -161,15 +140,16 @@ LGBMClassifier(
 ├── CLAUDE.md
 ├── requirements.txt
 ├── data/
-│   ├── raw/          # ChEMBL 원본 (git 제외)
-│   └── processed/    # 가공 산출물 (git 제외)
+│   ├── raw/          # FS-Mol 원본 (git 제외)
+│   └── processed/    # 가공 산출물 (assay_text.parquet만 git에 포함)
 ├── src/
-│   ├── 01_fetch_chembl.py
+│   ├── 01_fetch_assay_text.py
 │   ├── 02_build_dataset.py
 │   ├── 03_featurize_mol.py
 │   ├── 04_embed_assay.py
 │   ├── 05_train_eval.py
 │   └── 06_figures.py
+├── pilot_kinase/     # 예비 실험 코드와 결과
 ├── results/
 └── figures/
 ```
@@ -180,17 +160,17 @@ LGBMClassifier(
 
 | 파일 | 내용 |
 |---|---|
-| `data/processed/dataset.parquet` | `molecule_chembl_id`, `canonical_smiles`, `assay_chembl_id`, `target_chembl_id`, `pchembl_value`, `label` |
-| `data/processed/assay_text.parquet` | `assay_chembl_id`, `description` |
+| `data/processed/dataset.parquet` | `smiles`, `assay_chembl_id`, `split`, `label` |
+| `data/processed/assay_text.parquet` | `assay_chembl_id`, `split`, `description`, `target_chembl_id` |
 | `data/processed/ecfp.npy` | `(N_mol, 1024)` uint8 |
-| `data/processed/mol_index.json` | `molecule_chembl_id` 순서 리스트 |
+| `data/processed/mol_index.json` | `smiles` 순서 리스트 |
 | `data/processed/emb_biobert.npy` | `(N_assay, 768)` float32 |
 | `data/processed/assay_index.json` | `assay_chembl_id` 순서 리스트 |
-| `results/metrics.csv` | `condition`, `seed`, `assay_chembl_id`, `pr_auc`, `n_mol`, `active_ratio` |
+| `results/metrics.csv` | `condition`, `assay_chembl_id`, `pr_auc`, `n_mol`, `active_ratio` |
 
 `*_index.json`이 행 순서의 단일 기준. 배열 인덱싱은 전부 이걸 거쳐야 함.
 
-TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `05_train_eval.py`에서 생성.
+TF-IDF 임베딩은 파일로 저장하지 않고 `05_train_eval.py`에서 생성.
 
 ---
 
@@ -198,23 +178,21 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 
 ### 0단계 — 데이터 확보 (최우선)
 
-나머지 단계는 코드만 돌리면 되지만 여기서 막히면 주제를 갈아야 함. 가장 먼저 끝낼 것.
-
-- [x] `01_fetch_chembl.py` — 타깃 선정, activity 수집, assay 설명 수집
-- [x] `02_build_dataset.py` — 정제, 라벨링, **게이트 3개 리포트 출력**
-- [x] 게이트 통과 확인. 실패 시 타깃 범위 확대 후 재시도
+- [ ] `01_fetch_assay_text.py` — FS-Mol 공식 목록과 ChEMBL assay 설명 수집
+- [ ] FS-Mol 활성 데이터를 브라우저로 받아 `data/raw/`에 저장
+- [ ] `02_build_dataset.py` — FS-Mol 파일에서 SMILES와 라벨 추출, 테스트와 설명이 같은 학습 assay 제외
 
 ### 1단계 — 분자 표현
 
-- [x] `03_featurize_mol.py` — SMILES 파싱, 중복 병합, ECFP4 1024bit
+- [ ] `03_featurize_mol.py` — ECFP4 1024bit (예비 실험 코드 재사용)
 
 ### 2단계 — assay 텍스트 임베딩
 
-- [x] `04_embed_assay.py` — BioBERT 임베딩 생성
+- [ ] `04_embed_assay.py` — BioBERT 임베딩 생성 (예비 실험 코드 재사용)
 
 ### 3단계 — 학습·평가
 
-- [x] `05_train_eval.py` — assay 단위 80:20 분할(시드 5개) × 3조건, 시드별 TF-IDF fit → `metrics.csv`
+- [ ] `05_train_eval.py` — 공식 분할 × 3조건 → `metrics.csv`
 
 ### 4단계 — 그림
 
@@ -226,7 +204,7 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 |---|---|
 | 1. Title | Do Assay Text Embeddings Enable Zero-Shot Bioactivity Prediction? |
 | 2. Project task | 측정값 없는 새 assay의 활성 예측 — 분자 구조만 vs assay 설명 추가 |
-| 3. Data | ChEMBL, 타깃 N개 / 분자 M개 / 고유 assay K개, assay 단위 80:20, 라벨 기준 |
+| 3. Data | FS-Mol, 학습 4,938 / 테스트 157 assay, 분자 M개, 라벨 기준 |
 | 4. Model | ECFP 1024 + 텍스트 임베딩 concat → LightGBM. 사전학습 모델은 추론만 |
 | 5. Results | PR AUC 표(3조건, 에러바) + 유사도–성능 산점도 + 임베딩 2D 투영 |
 | 6. Discussion | 텍스트가 기여했나 / 어떤 임베딩이 왜 / 전이가 되는 조건 / 한계 |
@@ -250,9 +228,8 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 
 | 리스크 | 대응 |
 |---|---|
-| 게이트 통과 실패 | 타깃 범위 확대. 패밀리 하나 더 추가 |
+| 메모리 부족 (약 49만 행) | 희소 행렬 사용 |
 | 텍스트 임베딩이 전혀 기여하지 않음 | 그 자체가 결과. 유사도–성능 산점도로 원인 제시 (assay 설명이 짧고 정형화돼 정보량이 적었을 가능성) |
-| 테스트 assay 수가 적어 분산이 큼 | 분할 시드를 5개에서 10개로 늘림 |
 | BioBERT 추론이 느림 | 고유 assay 설명만 임베딩. 중복 계산 금지 |
 
 ---

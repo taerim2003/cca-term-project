@@ -7,7 +7,7 @@ import pandas as pd
 import torch
 from transformers import AutoModel, AutoTokenizer
 
-DATA = Path(__file__).resolve().parents[1] / "data" / "processed"
+DATA = Path(__file__).resolve().parents[1] / "data" / "pilot_kinase"
 MODEL = "dmis-lab/biobert-base-cased-v1.2"
 
 

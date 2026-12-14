@@ -7,7 +7,7 @@ import pandas as pd
 from rdkit import Chem
 from rdkit.Chem.rdFingerprintGenerator import GetMorganGenerator
 
-DATA = Path(__file__).resolve().parents[1] / "data" / "processed"
+DATA = Path(__file__).resolve().parents[1] / "data" / "pilot_kinase"
 
 
 def main():

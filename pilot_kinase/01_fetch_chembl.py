@@ -1,4 +1,4 @@
-"""ChEMBL에서 사람 kinase 12개의 IC50 결합 실험 데이터를 받아 data/raw/activities.parquet로 저장."""
+"""ChEMBL에서 사람 kinase 12개의 IC50 결합 실험 데이터를 받아 data/pilot_kinase/activities.parquet로 저장."""
 from pathlib import Path
 
 import pandas as pd
@@ -35,7 +35,7 @@ FIELDS = [
     "standard_type",
     "standard_units",
 ]
-OUT = Path(__file__).resolve().parents[1] / "data" / "raw" / "activities.parquet"
+OUT = Path(__file__).resolve().parents[1] / "data" / "pilot_kinase" / "activities.parquet"
 
 
 def fetch(target_id):
