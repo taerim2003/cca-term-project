@@ -27,17 +27,17 @@ J. Chem. Inf. Model. 2024, 64(12), 4640.
 
 ### 논문과의 관계
 
-논문 전체를 재현하지 않음. 논문의 ablation 한 줄(`ECFP + 사전학습 LM`, AULC 20.41)을 재현하고, 거기서 텍스트 임베딩 종류를 바꿔가며 확장하는 것이 이 프로젝트의 범위.
+논문 전체를 재현하지 않음. 논문의 ablation(`ECFP + 사전학습 LM`, ΔPR AUC 20.41%)에서 착안해, 텍스트 임베딩 종류를 바꿔가며 비교하는 것이 이 프로젝트의 범위. 데이터와 분할 방식이 다르므로 논문 수치와 직접 비교하지 않음.
 
 제외한 것과 근거:
 
 | 제외 | 근거 |
 |---|---|
-| DeBERTa fine-tune (PubChemDeBERTa) | GPU 며칠 필요. CPU 불가 |
+| DeBERTa fine-tune (PubChemDeBERTa) | 14GB GPU로 15시간 필요. CPU 불가 |
 | Barlow Twins 정렬 | 논문 자체 ablation 기여 +0.43 (전체의 약 2%) |
 | FS-Mol 벤치마크 | 수령·파싱에만 며칠. ChEMBL 직접 구성이 빠름 |
 
-발표에서 "왜 Barlow Twins를 안 했나" 질문이 나오면: 논문 자체 ablation에서 기여가 2%였고, 기여가 가장 큰 축인 텍스트 임베딩 품질에 집중했다고 답할 것.
+발표에서 "왜 Barlow Twins를 안 했나" 질문이 나오면: 2주와 CPU라는 범위 때문에 제외했고, 텍스트 임베딩 비교에 집중했다고 답할 것. 논문에서 Barlow Twins의 향상(+0.43%p)은 작지만 통계적으로 유의하므로 "효과가 없어서"라고 말하지 말 것.
 
 ---
 
@@ -118,7 +118,7 @@ assay 쪽: description → 텍스트 임베딩
 ### 임베딩 모델
 
 - TF-IDF: `sklearn.feature_extraction.text.TfidfVectorizer`
-- BioBERT: `dmis-lab/biobert-base-cased-v1.2` (대안: PubMedBERT). mean pooling. 512토큰이 넘는 설명은 자르지 말고 조각으로 나눠 임베딩한 뒤 토큰 수로 가중 평균
+- BioBERT: `dmis-lab/biobert-base-cased-v1.2` (대안: PubMedBERT). mean pooling. 512토큰이 넘는 설명은 자르지 말고 조각으로 나눠 임베딩한 뒤 토큰 수로 가중 평균. 토크나이저는 `do_lower_case=False` 필수 (기본값이 소문자 변환이라 LCK와 Lck를 구분하지 못함)
 
 assay 설명 수백~수천 개 수준이면 CPU에서 수 분 내 완료.
 
@@ -206,11 +206,11 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 
 ### 1단계 — 분자 표현
 
-- [ ] `03_featurize_mol.py` — SMILES 파싱, 중복 병합, ECFP4 1024bit
+- [x] `03_featurize_mol.py` — SMILES 파싱, 중복 병합, ECFP4 1024bit
 
 ### 2단계 — assay 텍스트 임베딩
 
-- [ ] `04_embed_assay.py` — BioBERT 임베딩 생성
+- [x] `04_embed_assay.py` — BioBERT 임베딩 생성
 
 ### 3단계 — 학습·평가
 

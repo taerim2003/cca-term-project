@@ -11,7 +11,9 @@
 | 설계 확정 | 완료 |
 | ChEMBL 수집 (`01_fetch_chembl.py`) | 완료, 87,251행 |
 | 정제, 라벨링 (`02_build_dataset.py`) | 완료, 게이트 3개 모두 통과 |
-| 임베딩, 학습, 그림 | 시작 전. **성능 결과는 아직 없음** |
+| 분자 ECFP (`03_featurize_mol.py`) | 완료, 분자 14,574개 × 1024칸 |
+| BioBERT 임베딩 (`04_embed_assay.py`) | 완료, assay 454개 × 768칸. 긴 설명 15개는 나눠서 처리 |
+| 학습, 그림 | 시작 전. **성능 결과는 아직 없음** |
 
 ---
 
@@ -171,6 +173,7 @@ assay가 크게 줄어드는 이유는 ChEMBL의 assay 대부분이 분자 몇 �
 - **타깃과 분자가 겹칠 수 있음.** 분할 단위가 assay라서, 테스트 assay의 타깃이나 분자가 학습 데이터에 있을 수 있음. 겹침이 크면 `ecfp`가 이미 높게 나와 텍스트 효과가 작아 보일 수 있으니 겹치는 비율을 확인할 것
 - **설명이 타깃 이름 정도로 짧으면** 단어만으로 충분해 TF-IDF와 BioBERT의 차이가 작을 수 있음
 - **긴 설명은 나눠서 임베딩함.** 조각끼리는 서로의 문맥을 보지 못함
+- **BioBERT가 kinase를 더 잘 구분하는 것은 아님 (학습 전 관찰).** 설명이 다른 assay 중 가장 비슷한 것을 골랐을 때 같은 kinase일 확률은 TF-IDF 76%, BioBERT 62% (무작위 약 12%). BioBERT는 EGFR을 E, G, F, R로 쪼개 읽고, 시험 문장에서 "EGFR"을 풀네임(epidermal growth factor receptor)보다 "VEGFR2"와 더 비슷하게 봄. TF-IDF가 더 좋게 나와도 이상하지 않음. 임베딩의 성질일 뿐 성능 결과는 아님
 - **해석 가능성 차이:** TF-IDF는 중요한 단어를 직접 보여줄 수 있지만 BioBERT의 768칸은 이름이 없어 어려움
 
 ### 예상 질문
@@ -178,7 +181,7 @@ assay가 크게 줄어드는 이유는 ChEMBL의 assay 대부분이 분자 몇 �
 | 질문 | 답 |
 |---|---|
 | 두 임베딩의 차원이 다른데 공정한가? | 트리 모델은 매번 가장 유용한 칸을 고르므로 칸 수의 영향이 크지 않은 편. 여유가 있으면 같은 차원으로 줄인 보조 실험을 추가 |
-| 왜 Barlow Twins를 안 했나? | 논문 자체 ablation에서 기여가 약 2% (`CLAUDE.md` 참고) |
+| 왜 Barlow Twins를 안 했나? | 기간 2주, CPU라는 범위 때문. 논문에서는 +0.43%p로 작지만 유의한 향상 |
 | active 기준을 왜 중앙값으로 했나? | 기반 논문이 쓴 FS-Mol 벤치마크의 방식. 고정 기준으로는 active가 약 60%로 쏠림 |
 | 왜 kinase만 썼나? | 데이터가 많고 CPU 노트북으로 다룰 수 있는 크기. 다른 단백질군에도 통하는지는 확인하지 않은 한계 |
 | `ecfp`만으로도 왜 무작위보다 나을 수 있나? | 여러 assay에서 공통으로 활성인 구조의 경향을 배우기 때문 |
@@ -192,6 +195,8 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
 .venv/Scripts/python src/01_fetch_chembl.py    # 약 40분, ChEMBL 서버가 느림
 .venv/Scripts/python src/02_build_dataset.py   # 정제, 라벨링, 게이트 확인
+.venv/Scripts/python src/03_featurize_mol.py   # 수 초
+.venv/Scripts/python src/04_embed_assay.py     # 약 1분, 처음에는 BioBERT(약 0.8GB) 다운로드
 ```
 
 `data/raw/activities.parquet`(3MB)는 git에 올라가지 않음. 팀원에게는 파일을 직접 전달하는 편이 빠름.
