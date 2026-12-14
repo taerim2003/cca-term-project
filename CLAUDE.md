@@ -57,8 +57,8 @@ J. Chem. Inf. Model. 2024, 64(12), 4640.
 1. **분할은 assay 단위.** 분자 단위로 나누면 zero-shot 설정이 깨짐. 테스트 assay는 학습에 단 한 번도 등장하지 않아야 함
 2. **3조건 하이퍼파라미터 동일.** 조건별로 튜닝하면 비교 자체가 성립하지 않음
 3. **assay 내 양 클래스 공존 확인.** 전부 active이거나 전부 inactive인 assay는 PR AUC 계산이 불가. 데이터 구성 단계에서 걸러낼 것
-4. **임베딩 차원 통일.** TF-IDF와 BioBERT(768) 모두 SVD로 64차원 축소. 차원이 다르면 성능 차이가 표현 때문인지 크기 때문인지 구분할 수 없음
-5. **TF-IDF와 SVD는 학습 assay로만 fit.** 분할 시드마다 새로 fit하고 테스트 assay에는 `transform`만 적용. 전체 assay로 fit하면 테스트 정보가 새어 zero-shot 설정이 깨짐
+4. **임베딩은 차원 축소 없이 원본 사용.** TF-IDF는 단어 수만큼, BioBERT는 768차원 그대로. 압축하면 BioBERT의 정보가 손실됨. 두 조건의 차원이 다르다는 점은 발표에서 언급할 것
+5. **TF-IDF는 학습 assay로만 fit.** 분할 시드마다 새로 fit하고 테스트 assay에는 `transform`만 적용. 전체 assay로 fit하면 테스트 정보가 새어 zero-shot 설정이 깨짐
 
 ---
 
@@ -112,14 +112,13 @@ assay 쪽: description → 텍스트 임베딩
 | 조건 | 입력 | 역할 |
 |---|---|---|
 | `ecfp` | ECFP only | 기준선 |
-| `ecfp+tfidf` | ECFP + TF-IDF→SVD(64) | 단어 빈도 기반 (논문의 LSA 자리) |
-| `ecfp+biobert` | ECFP + BioBERT(768)→SVD(64) | 문맥 기반, 생의학 도메인 사전학습 |
+| `ecfp+tfidf` | ECFP + TF-IDF(단어 수) | 단어 빈도 기반 |
+| `ecfp+biobert` | ECFP + BioBERT(768) | 문맥 기반, 생의학 도메인 사전학습 |
 
 ### 임베딩 모델
 
 - TF-IDF: `sklearn.feature_extraction.text.TfidfVectorizer`
 - BioBERT: `dmis-lab/biobert-base-cased-v1.2` (대안: PubMedBERT). mean pooling
-- 차원 축소: 두 임베딩 모두 `TruncatedSVD(n_components=64, random_state=42)`. 64는 게이트 최소치(assay 100개 → 학습 80개)에서도 가능한 크기
 
 assay 설명 수백~수천 개 수준이면 CPU에서 수 분 내 완료.
 
@@ -184,7 +183,7 @@ LGBMClassifier(
 | `data/processed/assay_text.parquet` | `assay_chembl_id`, `description` |
 | `data/processed/ecfp.npy` | `(N_mol, 1024)` uint8 |
 | `data/processed/mol_index.json` | `molecule_chembl_id` 순서 리스트 |
-| `data/processed/emb_biobert.npy` | `(N_assay, 768)` float32. SVD 적용 전 원본 |
+| `data/processed/emb_biobert.npy` | `(N_assay, 768)` float32 |
 | `data/processed/assay_index.json` | `assay_chembl_id` 순서 리스트 |
 | `results/metrics.csv` | `condition`, `seed`, `assay_chembl_id`, `pr_auc`, `n_mol`, `active_ratio` |
 
@@ -210,11 +209,11 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 
 ### 2단계 — assay 텍스트 임베딩
 
-- [ ] `04_embed_assay.py` — BioBERT 임베딩 생성 (768차원 원본 저장)
+- [ ] `04_embed_assay.py` — BioBERT 임베딩 생성
 
 ### 3단계 — 학습·평가
 
-- [ ] `05_train_eval.py` — assay 단위 80:20 분할(시드 5개) × 3조건, 시드별 TF-IDF·SVD fit → `metrics.csv`
+- [ ] `05_train_eval.py` — assay 단위 80:20 분할(시드 5개) × 3조건, 시드별 TF-IDF fit → `metrics.csv`
 
 ### 4단계 — 그림
 
@@ -240,7 +239,7 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 | multi-view·multimodal 통합 | ECFP + assay 텍스트 concat |
 | 사전학습 모델로 prior knowledge | BioBERT |
 | 임베딩에 전통 ML 분류기 | LightGBM |
-| 시각화·차원축소 | UMAP, TruncatedSVD |
+| 시각화·차원축소 | UMAP |
 
 네 항목 전부 충족. Discussion 슬라이드에 한 줄로 정리해 둘 것.
 
