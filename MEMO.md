@@ -173,8 +173,40 @@ assay가 크게 줄어드는 이유는 ChEMBL의 assay 대부분이 분자 몇 �
 - **타깃과 분자가 겹칠 수 있음.** 분할 단위가 assay라서, 테스트 assay의 타깃이나 분자가 학습 데이터에 있을 수 있음. 겹침이 크면 `ecfp`가 이미 높게 나와 텍스트 효과가 작아 보일 수 있으니 겹치는 비율을 확인할 것
 - **설명이 타깃 이름 정도로 짧으면** 단어만으로 충분해 TF-IDF와 BioBERT의 차이가 작을 수 있음
 - **긴 설명은 나눠서 임베딩함.** 조각끼리는 서로의 문맥을 보지 못함
-- **BioBERT가 kinase를 더 잘 구분하는 것은 아님 (학습 전 관찰).** 설명이 다른 assay 중 가장 비슷한 것을 골랐을 때 같은 kinase일 확률은 TF-IDF 76%, BioBERT 62% (무작위 약 12%). BioBERT는 EGFR을 E, G, F, R로 쪼개 읽고, 시험 문장에서 "EGFR"을 풀네임(epidermal growth factor receptor)보다 "VEGFR2"와 더 비슷하게 봄. TF-IDF가 더 좋게 나와도 이상하지 않음. 임베딩의 성질일 뿐 성능 결과는 아님
+- **TF-IDF가 BioBERT보다 좋게 나올 수도 있음.** 근거는 아래 "임베딩 분석"
 - **해석 가능성 차이:** TF-IDF는 중요한 단어를 직접 보여줄 수 있지만 BioBERT의 768칸은 이름이 없어 어려움
+
+### 임베딩 분석: TF-IDF가 kinase를 더 잘 구분함 (학습 전)
+
+각 assay마다 설명이 가장 비슷한 다른 assay를 찾고(코사인 유사도, 설명이 똑같은 assay는 제외), 둘이 같은 kinase인지 확인. assay 454개 전체로 계산.
+
+| | 같은 kinase일 확률 |
+|---|---|
+| 무작위 | 약 12% |
+| BioBERT | 62% |
+| TF-IDF | **76%** |
+| TF-IDF, 설명에서 kinase 이름을 지웠을 때 | 52% |
+
+**이유 1. 정답 단어가 설명에 그대로 있음.** 설명의 95%에 자기 kinase 이름이 들어 있어 단어 일치 방식에 유리함. 이름을 지우면 TF-IDF가 76%에서 52%로 떨어짐.
+
+**이유 2. BioBERT는 이름보다 문장 모양을 봄.** 설명 대부분이 "Inhibition of ○○" 꼴인데, 모든 토큰 벡터를 똑같이 평균 내므로 이름만 다른 문장이 거의 같아짐. 서로 다른 assay 사이의 유사도 평균이 BioBERT는 0.90, TF-IDF는 0.08. TF-IDF는 흔한 단어의 비중을 낮추고 드문 단어(kinase 이름)의 비중을 높임. 또 BioBERT는 EGFR을 E, G, F, R로 쪼개 읽어, "EGFR"을 풀네임(0.92)보다 "VEGFR2"(0.98)와 더 비슷하게 봄.
+
+| 설명 | BioBERT가 고른 것 | TF-IDF가 고른 것 |
+|---|---|---|
+| Inhibition of JAK2 | Inhibition of CDK2 (틀림) | Inhibition of JAK2 (unknown origin) |
+| Inhibition of SRC | Inhibition of KDR (틀림) | Inhibition of human recombinant Src kinase |
+
+**이유 3. 짧은 설명이 많음.** 설명이 길어 문맥이 있으면 BioBERT가 따라잡음.
+
+| 설명 길이 | assay | TF-IDF | BioBERT |
+|---|---|---|---|
+| 12단어 이하 | 173 | 83% | 60% |
+| 13~40단어 | 188 | 71% | 59% |
+| 40단어 초과 | 93 | 72% | 74% |
+
+**해석할 때 주의:** "같은 kinase를 찾느냐"를 잰 것이지 활성 예측 성능이 아님. LightGBM은 전체 유사도가 아니라 칸을 하나씩 골라 쓰므로 결과가 다를 수 있음. 최종 결과를 설명 길이별로 나눠 보면 이 해석이 맞는지 확인할 수 있음.
+
+**Discussion 소재:** 짧고 정형화된 설명에서는 단어 일치로 충분한가? 기반 논문은 PubChem의 제목, 설명, 실험 절차까지 써서 텍스트가 더 풍부했고, 거기서는 사전학습 모델(20.41%)이 LSA(19.78%)보다 높았음.
 
 ### 예상 질문
 
