@@ -143,7 +143,7 @@ LGBMClassifier(
 - **ΔPR AUC** = PR AUC − (그 assay의 active 비율). 논문과 같은 정의로, 무작위보다 얼마나 나은지를 나타냄
 - **텍스트 추가 효과** = (텍스트 조건의 ΔPR AUC) − (`ecfp`의 ΔPR AUC). 핵심 질문에 답하는 헤드라인 숫자
 - 표에 시드 간 표준편차를 에러바로 포함
-- PR AUC의 무작위 기준선은 해당 assay의 active 비율. 절대값 해석 시 참고
+- PR AUC의 무작위 기준선은 이론상 해당 assay의 active 비율이지만, assay가 작아 실제 무작위 점수는 약 0.051 더 높음. ΔPR AUC 절대값 해석 시 참고 (조건 간 차이에는 영향 없음)
 
 ### 그림 2장
 
@@ -214,7 +214,7 @@ TF-IDF 임베딩은 시드마다 달라지므로 파일로 저장하지 않고 `
 
 ### 3단계 — 학습·평가
 
-- [ ] `05_train_eval.py` — assay 단위 80:20 분할(시드 5개) × 3조건, 시드별 TF-IDF fit → `metrics.csv`
+- [x] `05_train_eval.py` — assay 단위 80:20 분할(시드 5개) × 3조건, 시드별 TF-IDF fit → `metrics.csv`
 
 ### 4단계 — 그림
 
